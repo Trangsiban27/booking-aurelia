@@ -3,6 +3,7 @@
 import { CheckCircle2, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
+import { useAuthStore } from "@/stores/auth-store";
 import { AuthField } from "./auth-field";
 import { AuthSocialButtons } from "./auth-social-buttons";
 import { useAccessibleFormValidation } from "./use-form-accessibility";
@@ -19,6 +20,7 @@ function isValidIdentifier(value: string): boolean {
  * Client-side Login UI form matching the AURELIA Warm Quiet Luxury design system.
  */
 export function LoginForm() {
+  const setUser = useAuthStore((state) => state.setUser);
   const formRef = useRef<HTMLFormElement>(null);
   const { announcerRef } = useAccessibleFormValidation(formRef);
 
@@ -61,8 +63,14 @@ export function LoginForm() {
       return;
     }
 
+    const normalizedIdentifier = identifier.trim();
+    setUser(
+      EMAIL_PATTERN.test(normalizedIdentifier)
+        ? { email: normalizedIdentifier }
+        : { phone: normalizedIdentifier }
+    );
     setStatusNote(
-      `Signed in (UI Preview) as ${identifier.trim()}${rememberMe ? " • Session remembered for 30 days" : ""}`
+      `Signed in (UI Preview) as ${normalizedIdentifier}${rememberMe ? " • Session remembered for 30 days" : ""}`
     );
   };
 

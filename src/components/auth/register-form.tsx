@@ -1,166 +1,227 @@
 "use client";
 
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import Link from "next/link";
-import { useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useMutation } from "@tanstack/react-query";
+import { yupResolver } from "@hookform/resolvers/yup";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
+import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import { passwordRules, registerSchema, type RegisterFormValues } from "@/schemas/register-schema";
+import { ApiError, authService, type RegisterPayload } from "@/services/auth-service";
 import { AuthField } from "./auth-field";
 import { AuthSocialButtons } from "./auth-social-buttons";
-import { useAccessibleFormValidation } from "./use-form-accessibility";
 
 function computePasswordStrength(password: string): {
   score: 0 | 1 | 2 | 3;
   label: string;
 } {
   if (!password) {
-    return { score: 0, label: "Use 8+ characters with a mix of letters & numbers" };
+    return { score: 0, label: "Use 8+ characters with an uppercase letter, a number & a special character" };
   }
   let checks = 0;
-  if (password.length >= 8) checks += 1;
-  if (/[A-Z]/.test(password) && /[a-z]/.test(password)) checks += 1;
-  if (/\d/.test(password) || /[^A-Za-z0-9]/.test(password)) checks += 1;
+  if (password.length >= passwordRules.minLength) checks += 1;
+  if (passwordRules.uppercase.test(password)) checks += 1;
+  if (passwordRules.number.test(password)) checks += 1;
+  if (passwordRules.specialCharacter.test(password)) checks += 1;
 
-  if (checks <= 1) return { score: 1, label: "Weak • Add numbers or uppercase letters" };
-  if (checks === 2) return { score: 2, label: "Moderate • Almost there" };
+  if (checks <= 1) return { score: 1, label: "Weak • Use 8+ characters, uppercase, a number & a special character" };
+  if (checks < 4) return { score: 2, label: "Moderate • Meet all password requirements above" };
   return { score: 3, label: "Strong password • 8+ characters" };
 }
 
 /**
- * Client-side Register UI form matching the AURELIA Warm Quiet Luxury design system.
+ * Registration form with Yup validation and the AURELIA visual design system.
  */
 export function RegisterForm() {
-  const formRef = useRef<HTMLFormElement>(null);
-  const { announcerRef } = useAccessibleFormValidation(formRef);
+  const router = useRouter();
+  const {
+    control,
+    handleSubmit,
+    formState: { errors, isValid, isValidating },
+  } = useForm<RegisterFormValues>({
+    resolver: yupResolver(registerSchema),
+    mode: "onChange",
+    reValidateMode: "onChange",
+    defaultValues: {
+      fullName: "",
+      email: "",
+      phone: "",
+      password: "",
+      agreedTerms: false,
+    },
+  });
 
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
-  const [agreedTerms, setAgreedTerms] = useState(true);
-  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const registrationMutation = useMutation({
+    mutationFn: (payload: RegisterPayload) => authService.register(payload),
+    onError: (error) => {
+      const body = error instanceof ApiError ? error.body : null;
+      const message =
+        typeof body === "object" && body !== null && "message" in body &&
+        typeof body.message === "string"
+          ? body.message.trim()
+          : "";
 
+      toast.add({
+        title: message || "Unable to create your account. Please try again later.",
+        type: "error",
+      });
+    },
+    onSuccess: () => {
+      toast.add({
+        title: "Account created successfully",
+        description: "Please sign in to continue.",
+        type: "success",
+      });
+      router.replace("/login");
+    },
+  });
+
+  const password = useWatch({ control, name: "password" }) ?? "";
   const strength = computePasswordStrength(password);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const form = formRef.current;
-    if (!form) return;
-
-    if (!form.checkValidity()) {
-      const firstInvalid = form.querySelector<HTMLElement>(":invalid");
-      firstInvalid?.focus();
-      form.reportValidity();
-      return;
-    }
-
-    setStatusNote(
-      `Account created (UI Preview) for ${fullName.trim()} • SMS reminders ready at ${phone.trim()}`
-    );
+  const clearFeedback = () => {
+    registrationMutation.reset();
   };
+
+  const onValidSubmit = (values: RegisterFormValues) => {
+    if (registrationMutation.isPending) return;
+
+    registrationMutation.mutate({
+      fullName: values.fullName,
+      email: values.email,
+      phone: values.phone,
+      password: values.password,
+    });
+  };
+
+  const handleRegister = handleSubmit(onValidSubmit);
 
   return (
     <div className="space-y-5">
-      <div
-        ref={announcerRef}
-        aria-live="polite"
-        className="visually-hidden"
-      />
-
-      {statusNote ? (
-        <div
-          role="status"
-          className="flex items-start gap-2.5 rounded-xl border border-[#4E6655]/30 bg-[#4E6655]/10 px-4 py-3 text-xs leading-relaxed text-[#2F4235]"
-        >
-          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-[#4E6655]" aria-hidden="true" />
-          <span>{statusNote}</span>
-        </div>
-      ) : null}
-
       <form
-        ref={formRef}
-        method="post"
         noValidate
-        onSubmit={handleSubmit}
+        onChange={clearFeedback}
+        onSubmit={handleRegister}
         className="space-y-4"
       >
-        <AuthField
-          id="register-name"
+        <Controller
           name="fullName"
-          label="Full Name"
-          type="text"
-          autoComplete="name"
-          enterKeyHint="next"
-          placeholder="Minh Anh Nguyen"
-          required
-          minLength={2}
-          value={fullName}
-          onChange={(e) => {
-            setFullName(e.target.value);
-            setStatusNote(null);
-          }}
-          errorMessage="Please enter your full name (at least 2 characters)."
+          control={control}
+          render={({ field, fieldState }) => (
+            <AuthField
+              id="register-name"
+              name={field.name}
+              value={field.value ?? ""}
+              onChange={(event) => field.onChange(event.currentTarget.value)}
+              onBlur={(event) => {
+                field.onChange(event.currentTarget.value);
+                field.onBlur();
+              }}
+              ref={field.ref}
+              label="Full Name"
+              type="text"
+              autoComplete="name"
+              enterKeyHint="next"
+              placeholder="Minh Anh Nguyen"
+              required
+              hint="Maximum 60 characters."
+              hasError={Boolean(fieldState.error)}
+              errorMessage={fieldState.error?.message ?? "Please enter your full name (maximum 60 characters)."}
+            />
+          )}
         />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1.25fr_1fr] sm:gap-3">
-          <AuthField
-            id="register-email"
+          <Controller
             name="email"
-            label="Email Address"
-            type="email"
-            autoComplete="username"
-            spellCheck={false}
-            autoCorrect="off"
-            autoCapitalize="none"
-            enterKeyHint="next"
-            placeholder="minhanh@example.com"
-            required
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              setStatusNote(null);
-            }}
-            errorMessage="Enter an email in the format name@example.com."
+            control={control}
+            render={({ field, fieldState }) => (
+              <AuthField
+                id="register-email"
+                name={field.name}
+                value={field.value ?? ""}
+                onChange={(event) => field.onChange(event.currentTarget.value)}
+                onBlur={(event) => {
+                  field.onChange(event.currentTarget.value);
+                  field.onBlur();
+                }}
+                ref={field.ref}
+                label="Email Address"
+                type="email"
+                autoComplete="username"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="none"
+                enterKeyHint="next"
+                placeholder="minhanh@example.com"
+                required
+                hasError={Boolean(fieldState.error)}
+                errorMessage={fieldState.error?.message ?? "Enter an email in the format name@example.com."}
+              />
+            )}
           />
 
-          <AuthField
-            id="register-phone"
+          <Controller
             name="phone"
-            label="Phone Number"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            enterKeyHint="next"
-            placeholder="+84 90 123 4567"
-            required
-            pattern="\+?[0-9][0-9 .\-]{7,18}"
-            value={phone}
-            onChange={(e) => {
-              setPhone(e.target.value);
-              setStatusNote(null);
-            }}
-            errorMessage="Enter a valid phone number for SMS appointment reminders."
+            control={control}
+            render={({ field, fieldState }) => (
+              <AuthField
+                id="register-phone"
+                name={field.name}
+                value={field.value ?? ""}
+                onChange={(event) => field.onChange(event.currentTarget.value)}
+                onBlur={(event) => {
+                  field.onChange(event.currentTarget.value);
+                  field.onBlur();
+                }}
+                ref={field.ref}
+                label="Phone Number"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                enterKeyHint="next"
+                placeholder="+84 90 123 4567"
+                required
+                hasError={Boolean(fieldState.error)}
+                errorMessage={fieldState.error?.message ?? "Enter a valid phone number for SMS appointment reminders."}
+              />
+            )}
           />
         </div>
 
         <div className="space-y-2">
-          <AuthField
-            id="register-password"
+          <Controller
             name="password"
-            label="Password"
-            type="password"
-            autoComplete="new-password"
-            enterKeyHint="done"
-            hint="At least 8 characters with uppercase, lowercase, and a number."
-            placeholder="••••••••••••"
-            required
-            minLength={8}
-            allowPasswordToggle
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              setStatusNote(null);
-            }}
-            errorMessage="Password must be at least 8 characters long."
+            control={control}
+            render={({ field, fieldState }) => (
+              <AuthField
+                id="register-password"
+                name={field.name}
+                value={field.value ?? ""}
+                onChange={(event) => field.onChange(event.currentTarget.value)}
+                onBlur={(event) => {
+                  field.onChange(event.currentTarget.value);
+                  field.onBlur();
+                }}
+                ref={field.ref}
+                label="Password"
+                type="password"
+                autoComplete="new-password"
+                enterKeyHint="done"
+                hint="At least 8 characters with an uppercase letter, a number, and a special character."
+                placeholder="••••••••••••"
+                required
+                minLength={8}
+                allowPasswordToggle
+                hasError={Boolean(fieldState.error)}
+                errorMessage={fieldState.error?.message ?? "Password must be at least 8 characters long."}
+              />
+            )}
           />
 
           {/* 3-segment Sage Olive password strength indicator */}
@@ -192,26 +253,46 @@ export function RegisterForm() {
 
         <div className="aurelia-field pt-0.5">
           <div className="flex items-start gap-2.5">
-            <input
-              id="register-terms"
-              name="terms"
-              type="checkbox"
-              required
-              aria-invalid="false"
-              data-error="register-terms-error"
-              checked={agreedTerms}
-              onChange={(e) => setAgreedTerms(e.target.checked)}
-              className="aurelia-input mt-0.5 size-4 rounded border-[#E5DDD2] accent-[#9E784F]"
+            <Controller
+              name="agreedTerms"
+              control={control}
+              render={({ field }) => (
+                <Checkbox
+                  id="register-terms"
+                  nativeButton
+                  render={<button type="button" />}
+                  name={field.name}
+                  required
+                  checked={field.value}
+                  onBlur={field.onBlur}
+                  onCheckedChange={(checked) => field.onChange(checked)}
+                  onClick={(event) => {
+                    // Update from the button click without synthesizing a hidden-input click.
+                    event.preventBaseUIHandler();
+                    field.onChange(!field.value);
+                    clearFeedback();
+                  }}
+                  ref={field.ref}
+                  aria-invalid={Boolean(errors.agreedTerms)}
+                  aria-describedby={errors.agreedTerms ? "register-terms-error" : undefined}
+                  className={cn(
+                    "mt-0.5 size-4 cursor-pointer rounded border-[#E5DDD2] bg-white text-white data-checked:border-[#9E784F] data-checked:bg-[#9E784F] data-checked:text-white",
+                    errors.agreedTerms && "border-[#B44C43]"
+                  )}
+                />
+              )}
             />
-            <label
-              htmlFor="register-terms"
-              className="cursor-pointer py-1 -my-1 text-xs leading-relaxed text-[#3E3833] select-none"
-            >
-              I agree to the{" "}
+            <div className="text-xs leading-relaxed font-medium text-[#3E3833]">
+              <Label
+                htmlFor="register-terms"
+                className="inline cursor-pointer py-1 text-xs leading-relaxed"
+              >
+                I agree to the
+              </Label>{" "}
               <button
                 type="button"
                 onClick={() =>
-                  setStatusNote("Terms of Service UI preview modal triggered.")
+                  toast.add({ title: "Terms of Service UI preview modal triggered.", type: "info" })
                 }
                 className="font-medium text-[#9E784F] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9E784F]"
               >
@@ -221,38 +302,44 @@ export function RegisterForm() {
               <button
                 type="button"
                 onClick={() =>
-                  setStatusNote("Privacy Policy UI preview modal triggered.")
+                  toast.add({ title: "Privacy Policy UI preview modal triggered.", type: "info" })
                 }
                 className="font-medium text-[#9E784F] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9E784F]"
               >
                 Privacy Policy
               </button>
-            </label>
+            </div>
           </div>
 
-          <div
-            id="register-terms-error"
-            className="aurelia-error-msg mt-1.5 items-start gap-1.5 text-xs text-[#B44C43]"
-          >
-            <span role="img" aria-label="Error" className="mt-0.5 shrink-0">
-              <AlertCircle className="size-3.5" aria-hidden="true" />
-            </span>
-            <span>Please accept the Terms &amp; Privacy Policy to continue.</span>
-          </div>
+          {errors.agreedTerms?.message ? (
+            <div
+              id="register-terms-error"
+              role="alert"
+              className="mt-1.5 flex items-start gap-1.5 text-xs text-[#B44C43]"
+            >
+              <span role="img" aria-label="Error" className="mt-0.5 shrink-0">
+                <AlertCircle className="size-3.5" aria-hidden="true" />
+              </span>
+              <span>{errors.agreedTerms.message}</span>
+            </div>
+          ) : null}
         </div>
 
-        <button
-          type="submit"
-          className="mt-1 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-[#1E1A17] px-6 text-sm font-semibold text-[#FAF7F2] transition-all hover:bg-[#332C27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9E784F] active:translate-y-px"
+        <Button
+          type="button"
+          variant="default"
+          onClick={handleRegister}
+          disabled={!isValid || isValidating || registrationMutation.isPending}
+          className="mt-1 h-auto min-h-12 w-full rounded-full bg-[#1E1A17] px-6 text-sm font-semibold text-[#FAF7F2] transition-all hover:bg-[#332C27] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#9E784F] focus-visible:ring-0 active:translate-y-px disabled:cursor-wait disabled:opacity-70"
         >
-          Create Account
-        </button>
+          {registrationMutation.isPending ? "Creating Account..." : "Create Account"}
+        </Button>
       </form>
 
       <AuthSocialButtons
         dividerLabel="or sign up with"
         onSelectProvider={(provider) =>
-          setStatusNote(`${provider} registration trigger (UI Preview) — ready to connect OAuth.`)
+          toast.add({ title: `${provider} registration trigger (UI Preview) — ready to connect OAuth.`, type: "info" })
         }
       />
 
