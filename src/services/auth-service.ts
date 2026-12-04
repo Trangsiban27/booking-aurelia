@@ -3,9 +3,26 @@ type RequestOptions = {
 };
 
 export type LoginPayload = {
-  identifier: string;
+  email: string;
   password: string;
-  rememberMe?: boolean;
+};
+
+export type LoginResponse = {
+  data: {
+    user: {
+      id: string | number;
+      fullName: string;
+      email: string;
+      role: string;
+    };
+    accessToken: string;
+  };
+};
+
+export type RefreshTokenResponse = {
+  data: {
+    accessToken: string;
+  };
 };
 
 export type RegisterPayload = {
@@ -27,10 +44,13 @@ export class ApiError extends Error {
 }
 
 const endpoints = {
-  login: "/auth/login",
+  login: "/api/v1/auth/login",
   register: "/api/v1/auth/register",
-  logout: "/auth/logout",
+  refreshToken: "/api/v1/auth/refresh-token",
+  logout: "/api/v1/auth/logout",
 } as const;
+
+let refreshTokenRequest: Promise<RefreshTokenResponse> | null = null;
 
 function getApiUrl(path: string): string {
   const baseUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -98,6 +118,16 @@ export const authService = {
     });
   },
 
+  refreshToken(): Promise<RefreshTokenResponse> {
+    refreshTokenRequest ??= request<RefreshTokenResponse>(endpoints.refreshToken, {
+      method: "GET",
+    }).finally(() => {
+      refreshTokenRequest = null;
+    });
+
+    return refreshTokenRequest;
+  },
+
   register<TResponse = unknown>(
     payload: RegisterPayload,
     options?: RequestOptions
@@ -116,4 +146,3 @@ export const authService = {
     });
   },
 };
-  

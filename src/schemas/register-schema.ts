@@ -7,6 +7,40 @@ export const passwordRules = {
   specialCharacter: /[\p{P}\p{S}]/u,
 };
 
+export const emailSchema = yup
+  .string()
+  .trim()
+  .required("Please enter your email address.")
+  .email("Enter an email in the format name@example.com.")
+  .matches(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, {
+    message: "Enter an email in the format name@example.com.",
+    excludeEmptyString: true,
+  });
+
+export const passwordSchema = yup
+  .string()
+  .required("Please enter a password.")
+  .test(
+    "min-password-length",
+    "Password must be at least 8 characters long.",
+    (value) => !value || value.length >= passwordRules.minLength
+  )
+  .test(
+    "password-uppercase",
+    "Password must include an uppercase letter.",
+    (value) => !value || passwordRules.uppercase.test(value)
+  )
+  .test(
+    "password-number",
+    "Password must include a number.",
+    (value) => !value || passwordRules.number.test(value)
+  )
+  .test(
+    "password-special-character",
+    "Password must include a special character.",
+    (value) => !value || passwordRules.specialCharacter.test(value)
+  );
+
 export const registerSchema = yup
   .object({
     fullName: yup
@@ -14,15 +48,7 @@ export const registerSchema = yup
       .trim()
       .required("Please enter your full name.")
       .max(60, "Full name must be at most 60 characters."),
-    email: yup
-      .string()
-      .trim()
-      .required("Please enter your email address.")
-      .email("Enter an email in the format name@example.com.")
-      .matches(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, {
-        message: "Enter an email in the format name@example.com.",
-        excludeEmptyString: true,
-      }),
+    email: emailSchema,
     phone: yup
       .string()
       .trim()
@@ -31,29 +57,7 @@ export const registerSchema = yup
         message: "Enter a valid phone number.",
         excludeEmptyString: true,
       }),
-    password: yup
-      .string()
-      .required("Please enter a password.")
-      .test(
-        "min-password-length",
-        "Password must be at least 8 characters long.",
-        (value) => !value || value.length >= passwordRules.minLength
-      )
-      .test(
-        "password-uppercase",
-        "Password must include an uppercase letter.",
-        (value) => !value || passwordRules.uppercase.test(value)
-      )
-      .test(
-        "password-number",
-        "Password must include a number.",
-        (value) => !value || passwordRules.number.test(value)
-      )
-      .test(
-        "password-special-character",
-        "Password must include a special character.",
-        (value) => !value || passwordRules.specialCharacter.test(value)
-      ),
+    password: passwordSchema,
     agreedTerms: yup
       .boolean()
       .oneOf([true], "Please accept the Terms & Privacy Policy to continue.")

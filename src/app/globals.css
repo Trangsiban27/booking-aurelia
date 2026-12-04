@@ -208,3 +208,23 @@
   color: #B44C43;
   font-weight: 500;
 }
+
+dialog.aurelia-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.aurelia-dialog::backdrop {
+  background-color: rgba(30, 26, 23, 0.52);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
